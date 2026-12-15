@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Media Monitoring AI - Komdigi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+
+    <!-- Navbar -->
+    <nav class="bg-blue-900 text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+            <div>
+                <h1 class="text-xl font-bold tracking-wide">KOMDIGI Media Monitoring</h1>
+                <p class="text-xs text-blue-200">Sistem Otomatisasi Scraping & Analisis Sentimen Berbasis AI</p>
+            </div>
+            <button onclick="mulaiScrape()" id="btnScrape" class="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold px-4 py-2 rounded-lg text-sm shadow transition">
+                + Tarik Berita Terbaru
+            </button>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-6 py-8">
+        <!-- Kartu Statistik -->
+        <div class="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                <p class="text-xs text-slate-500 uppercase font-semibold">Total Berita</p>
+                <p id="statTotal" class="text-3xl font-bold text-slate-800 mt-1">0</p>
+            </div>
+            <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-emerald-500">
+                <p class="text-xs text-slate-500 uppercase font-semibold">Sentimen Positif</p>
+                <p id="statPositif" class="text-3xl font-bold text-emerald-600 mt-1">0</p>
+            </div>
+            <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-slate-400">
+                <p class="text-xs text-slate-500 uppercase font-semibold">Sentimen Netral</p>
+                <p id="statNetral" class="text-3xl font-bold text-slate-600 mt-1">0</p>
+            </div>
+            <div class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-rose-500">
+                <p class="text-xs text-slate-500 uppercase font-semibold">Sentimen Negatif</p>
+                <p id="statNegatif" class="text-3xl font-bold text-rose-600 mt-1">0</p>
+            </div>
+            <div class="bg-amber-50 p-5 rounded-xl shadow-sm border border-amber-300">
+                <p class="text-xs text-amber-800 uppercase font-semibold">Urgensi Tinggi</p>
+                <p id="statUrgensi" class="text-3xl font-bold text-amber-600 mt-1">0</p>
+            </div>
+        </div>
+
+        <!-- Grafik & Filter -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 flex flex-col items-center">
+                <h2 class="text-sm font-bold text-slate-700 mb-4 self-start">Distribusi Sentimen Publik</h2>
+                <div class="w-56 h-56">
+                    <canvas id="sentimentChart"></canvas>
+                </div>
+            </div>
+
+            <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-700 mb-4">Filter Pemantauan Isu</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">Filter Sentimen</label>
+                            <select id="filterSentimen" onchange="muatData()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                                <option value="Semua">Semua Sentimen</option>
+                                <option value="Positif">Positif</option>
+                                <option value="Netral">Netral</option>
+                                <option value="Negatif">Negatif</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">Filter Kategori</label>
+                            <select id="filterKategori" onchange="muatData()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                                <option value="Semua">Semua Kategori</option>
+                                <option value="Hoaks/Disinformasi">Hoaks/Disinformasi</option>
+                                <option value="Regulasi & Kebijakan">Regulasi & Kebijakan</option>
+                                <option value="Keamanan Siber">Keamanan Siber</option>
+                                <option value="Infrastruktur Digital">Infrastruktur Digital</option>
+                                <option value="Umum">Umum</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div id="statusNotif" class="hidden mt-4 p-3 rounded-lg bg-blue-50 text-blue-800 text-xs font-medium"></div>
+            </div>
+        </div>
+
+        <!-- Daftar Berita -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+                <h2 class="font-bold text-slate-800">Hasil Analisis Berita Terkini</h2>
+                <button onclick="muatData()" class="text-xs text-blue-600 hover:underline font-semibold">Refresh Data</button>
+            </div>
+            <div id="daftarBerita" class="divide-y divide-slate-200">
+                <p class="p-6 text-sm text-slate-500 text-center">Memuat data...</p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let chartInstance = null;
+
+        async function muatData() {
+            const sentimen = document.getElementById('filterSentimen').value;
+            const kategori = document.getElementById('filterKategori').value;
+
+            const res = await fetch(`/api/berita?sentimen=${encodeURIComponent(sentimen)}&kategori=${encodeURIComponent(kategori)}`);
+            const data = await res.json();
+
+            // Update Kartu Statistik
+            document.getElementById('statTotal').innerText = data.statistik.total;
+            document.getElementById('statPositif').innerText = data.statistik.Positif;
+            document.getElementById('statNetral').innerText = data.statistik.Netral;
+            document.getElementById('statNegatif').innerText = data.statistik.Negatif;
+            document.getElementById('statUrgensi').innerText = data.statistik.urgensi_tinggi;
+
+            // Update Grafik
+            updateChart(data.statistik);
+
+            // Render Daftar Berita
+            const container = document.getElementById('daftarBerita');
+            if (data.berita.length === 0) {
+                container.innerHTML = `<p class="p-8 text-sm text-slate-500 text-center">Belum ada data berita. Klik tombol <b>+ Tarik Berita Terbaru</b> di pojok kanan atas.</p>`;
+                return;
+            }
+
+            container.innerHTML = data.berita.map(item => {
+                const badgeSentimen = item.sentimen === 'Positif' ? 'bg-emerald-100 text-emerald-800' :
+                                      item.sentimen === 'Negatif' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-800';
+                const badgeUrgensi = item.urgensi === 'Tinggi' ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-blue-50 text-blue-700';
+
+                return `
+                <div class="p-6 hover:bg-slate-50 transition">
+                    <div class="flex flex-wrap gap-2 mb-2">
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeSentimen}">${item.sentimen}</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeUrgensi}">Urgensi: ${item.urgensi}</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">${item.kategori}</span>
+                        <span class="text-xs text-slate-400 ml-auto">${item.tanggal}</span>
+                    </div>
+                    <a href="${item.link}" target="_blank" class="text-base font-bold text-slate-900 hover:text-blue-700 block mb-2">
+                        ${item.judul}
+                    </a>
+                    <p class="text-sm text-slate-600 leading-relaxed">${item.ringkasan}</p>
+                </div>`;
+            }).join('');
+        }
+
+        function updateChart(stats) {
+            const ctx = document.getElementById('sentimentChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+
+            chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Positif', 'Netral', 'Negatif'],
+                    datasets: [{
+                        data: [stats.Positif, stats.Netral, stats.Negatif],
+                        backgroundColor: ['#10b981', '#94a3b8', '#f43f5e'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+        }
+
+        async function mulaiScrape() {
+            const btn = document.getElementById('btnScrape');
+            const notif = document.getElementById('statusNotif');
+            btn.disabled = true;
+            btn.innerText = "Sedang Memproses...";
+
+            const res = await fetch('/api/scrape', { method: 'POST' });
+            const data = await res.json();
+
+            notif.innerText = data.status;
+            notif.classList.remove('hidden');
+
+            setTimeout(() => {
+                btn.disabled = false;
+                btn.innerText = "+ Tarik Berita Terbaru";
+                muatData();
+            }, 25000);
+        }
+
+        muatData();
+    </script>
+</body>
+</html>
